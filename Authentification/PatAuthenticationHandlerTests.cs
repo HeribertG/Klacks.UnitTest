@@ -263,10 +263,10 @@ public class PatAuthenticationHandlerTests
     }
 
     [Test]
-    public async Task AuthenticateAsync_SupervisorOwner_Succeeds()
+    public async Task AuthenticateAsync_AdminOwner_Succeeds()
     {
         var (plaintext, _) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
-        SetupUser(Roles.Authorised);
+        SetupUser(Roles.Admin);
 
         var result = await AuthenticateAsync(BearerPrefix + plaintext);
 
@@ -274,11 +274,23 @@ public class PatAuthenticationHandlerTests
     }
 
     [Test]
+    public async Task AuthenticateAsync_SupervisorOwner_Fails()
+    {
+        var (plaintext, _) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
+        SetupUser(Roles.Authorised);
+
+        var result = await AuthenticateAsync(BearerPrefix + plaintext);
+
+        result.Succeeded.ShouldBeFalse();
+        result.Failure!.Message.ShouldBe(InvalidTokenMessage);
+    }
+
+    [Test]
     public async Task AuthenticateAsync_OAuthIssuedTokenWhileModeOff_Fails()
     {
         var (plaintext, token) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
         token.IsOAuthIssued = true;
-        SetupUser(Roles.Authorised);
+        SetupUser(Roles.Admin);
         var policy = OAuthTrustTestPolicy.WithSetting(SettingKeys.OAuthConnectionsMode, "off");
 
         var result = await AuthenticateAsync(BearerPrefix + plaintext, policy);
@@ -293,7 +305,7 @@ public class PatAuthenticationHandlerTests
     {
         var (plaintext, token) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
         token.IsOAuthIssued = true;
-        SetupUser(Roles.Authorised);
+        SetupUser(Roles.Admin);
 
         var result = await AuthenticateAsync(BearerPrefix + plaintext);
 
@@ -304,7 +316,7 @@ public class PatAuthenticationHandlerTests
     public async Task AuthenticateAsync_ManualTokenWhileModeOff_StillSucceeds()
     {
         var (plaintext, _) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
-        SetupUser(Roles.Authorised);
+        SetupUser(Roles.Admin);
         var policy = OAuthTrustTestPolicy.WithSetting(SettingKeys.OAuthConnectionsMode, "off");
 
         var result = await AuthenticateAsync(BearerPrefix + plaintext, policy);

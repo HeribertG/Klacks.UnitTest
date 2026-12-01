@@ -50,6 +50,17 @@ public class AutomationAndAccessTokenEndpointGuardTests
         authorize.AuthenticationSchemes.ShouldBe(JwtBearerDefaults.AuthenticationScheme);
     }
 
+    [Test]
+    public void PersonalAccessTokenMcpEndpoint_RequiresAccessTokenManagementWithThePinnedJwtScheme()
+    {
+        var authorize = Action(typeof(PersonalAccessTokensController), nameof(PersonalAccessTokensController.GetMcpEndpoint))
+            .GetCustomAttribute<AuthorizeAttribute>(inherit: false);
+
+        authorize.ShouldNotBeNull("PersonalAccessTokensController.GetMcpEndpoint must carry its own [Authorize]");
+        authorize.Policy.ShouldBe(AuthorizationPolicies.RequireAccessTokenManagement);
+        authorize.AuthenticationSchemes.ShouldBe(JwtBearerDefaults.AuthenticationScheme);
+    }
+
     [TestCase(nameof(PersonalAccessTokensController.GetOwnTokens))]
     [TestCase(nameof(PersonalAccessTokensController.Revoke))]
     public void PersonalAccessTokenListAndRevoke_StayOpenForOwnTokens(string method)
@@ -82,7 +93,7 @@ public class AutomationAndAccessTokenEndpointGuardTests
     [TestCase(AuthorizationPolicies.RequireAutomationManagement, Roles.Authorised, true)]
     [TestCase(AuthorizationPolicies.RequireAutomationManagement, Roles.Admin, true)]
     [TestCase(AuthorizationPolicies.RequireAccessTokenManagement, null, false)]
-    [TestCase(AuthorizationPolicies.RequireAccessTokenManagement, Roles.Authorised, true)]
+    [TestCase(AuthorizationPolicies.RequireAccessTokenManagement, Roles.Authorised, false)]
     [TestCase(AuthorizationPolicies.RequireAccessTokenManagement, Roles.Admin, true)]
     public async Task Policy_GrantsOnlyTheRolesHoldingThePermission(string policy, string? role, bool expected)
     {

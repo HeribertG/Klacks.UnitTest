@@ -58,6 +58,7 @@ public class UserRoleChangeAdvisorTests
         evaluation.RightsGained.ShouldBeEmpty();
         evaluation.RightsLost.ShouldContain(Permissions.CanEditSettings);
         evaluation.RightsLost.ShouldContain(Permissions.CanViewSettings);
+        evaluation.RightsLost.ShouldContain(Permissions.CanManageAccessTokens);
         evaluation.RightsLost.ShouldContain(Permissions.CanDeleteClients);
         evaluation.RightsLost.ShouldNotContain(Permissions.CanEditShifts);
         Codes(evaluation).ShouldContain(UserRoleChangeFindingCode.AdminBypassLost);
@@ -74,7 +75,7 @@ public class UserRoleChangeAdvisorTests
 
         evaluation.RightsLost.ShouldContain(Permissions.CanEditClients);
         evaluation.RightsLost.ShouldContain(Permissions.CanManageAutomation);
-        evaluation.RightsLost.ShouldContain(Permissions.CanManageAccessTokens);
+        evaluation.RightsLost.ShouldNotContain(Permissions.CanManageAccessTokens);
         Permissions.PlannerFloor.ShouldAllBe(floorRight => !evaluation.RightsLost.Contains(floorRight));
         evaluation.RightsGained.ShouldBeEmpty();
         Codes(evaluation).ShouldNotContain(UserRoleChangeFindingCode.SettingsAccessLost);

@@ -66,7 +66,7 @@ public class IssueOAuthAuthorizationCodeCommandHandlerTests
         _adminSetupGateService.IsGateActiveAsync().Returns(true);
 
         _userManagementService = Substitute.For<IUserManagementService>();
-        _userManagementService.GetUserRolesAsync(Arg.Any<AppUser>()).Returns(new List<string> { Roles.Authorised });
+        _userManagementService.GetUserRolesAsync(Arg.Any<AppUser>()).Returns(new List<string> { Roles.Admin });
 
         var options = new DbContextOptionsBuilder<DataBaseContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -95,6 +95,20 @@ public class IssueOAuthAuthorizationCodeCommandHandlerTests
     public async Task Handle_PlannerAccountWithoutRole_RefusesWithAccessDeniedWithoutStoringCode()
     {
         _userManagementService.GetUserRolesAsync(Arg.Any<AppUser>()).Returns(new List<string>());
+        var command = new IssueOAuthAuthorizationCodeCommand(Email, Password, KnownClientId, RegisteredRedirectUri, CodeChallenge, null, IsLocalRequest: false);
+
+        var result = await _handler.Handle(command, CancellationToken.None);
+
+        result.Code.ShouldBeNull();
+        result.Error.ShouldBe(OAuthConstants.ErrorAccessDenied);
+        result.Failure.ShouldBe(OAuthIssueFailure.AccountNotAllowed);
+        (await _context.OAuthAuthorizationCodes.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Handle_SupervisorAccount_RefusesWithAccessDeniedWithoutStoringCode()
+    {
+        _userManagementService.GetUserRolesAsync(Arg.Any<AppUser>()).Returns(new List<string> { Roles.Authorised });
         var command = new IssueOAuthAuthorizationCodeCommand(Email, Password, KnownClientId, RegisteredRedirectUri, CodeChallenge, null, IsLocalRequest: false);
 
         var result = await _handler.Handle(command, CancellationToken.None);

@@ -190,6 +190,13 @@ public class SecuritySensitiveSkillGateTests
             Permissions.HasAllPermissions(admin, required).ShouldBeTrue(
                 $"Admin must keep reaching '{name}'.");
 
+            if (required.Contains(Permissions.CanManageAccessTokens))
+            {
+                Permissions.HasAllPermissions(authorised, required).ShouldBeFalse(
+                    $"Authorised (Supervisor) must not reach '{name}': access tokens are Admin only.");
+                continue;
+            }
+
             Permissions.HasAllPermissions(authorised, required).ShouldBeTrue(
                 $"Authorised (Supervisor) must keep reaching '{name}'.");
         }
