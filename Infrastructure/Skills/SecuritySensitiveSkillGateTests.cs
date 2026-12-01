@@ -6,7 +6,8 @@
 /// level, changing the proactive governance, scheduling and cancelling unattended runs and drafting a
 /// multi-step plan were reachable by every role. They were then gated on CanPlan, which stopped
 /// separating anyone once the Planer floor took CanPlan in. They now carry gates of
-/// their own: CanManageAutomation and CanManageAccessTokens, neither of which is in the floor.
+/// their own: CanManageAutomation and CanManageAccessTokens, neither of which is in the floor. CanManageAccessTokens is
+/// Admin only since the owner decision of 2026-11-22, so the Supervisor reaches the automation skills but not the token skills.
 /// set_proactive_governance left this group for Admin parity (owner decision 2026-10-12, REST is Admin-only); its
 /// gate is pinned in SkillRestParityGateTests. The genuinely self-service skills must stay open, otherwise a plain user loses their own account.
 /// The last test widens the rule from a named handful to every seed: a skill that mutates state and
@@ -176,7 +177,7 @@ public class SecuritySensitiveSkillGateTests
     }
 
     [Test]
-    public void AdminAndAuthorised_ReachAllSecuritySensitiveSkills()
+    public void Admin_ReachesAllSecuritySensitiveSkills_AuthorisedAllButTheTokenSkills()
     {
         var skills = LoadSkillsByName();
         var admin = Permissions.ExpandRoles([Roles.Admin]);
@@ -190,15 +191,16 @@ public class SecuritySensitiveSkillGateTests
             Permissions.HasAllPermissions(admin, required).ShouldBeTrue(
                 $"Admin must keep reaching '{name}'.");
 
+            var supervisorReaches = Permissions.HasAllPermissions(authorised, required);
             if (required.Contains(Permissions.CanManageAccessTokens))
             {
-                Permissions.HasAllPermissions(authorised, required).ShouldBeFalse(
-                    $"Authorised (Supervisor) must not reach '{name}': access tokens are Admin only.");
-                continue;
+                supervisorReaches.ShouldBeFalse(
+                    $"'{name}' manages access tokens, which are Admin only since the owner decision of 2026-11-22.");
             }
-
-            Permissions.HasAllPermissions(authorised, required).ShouldBeTrue(
-                $"Authorised (Supervisor) must keep reaching '{name}'.");
+            else
+            {
+                supervisorReaches.ShouldBeTrue($"Authorised (Supervisor) must keep reaching '{name}'.");
+            }
         }
     }
 

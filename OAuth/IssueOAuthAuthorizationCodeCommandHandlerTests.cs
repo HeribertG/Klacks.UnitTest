@@ -106,7 +106,7 @@ public class IssueOAuthAuthorizationCodeCommandHandlerTests
     }
 
     [Test]
-    public async Task Handle_SupervisorAccount_RefusesWithAccessDeniedWithoutStoringCode()
+    public async Task Handle_SupervisorAccount_RefusesAsAccountNotAllowedWithoutStoringCode()
     {
         _userManagementService.GetUserRolesAsync(Arg.Any<AppUser>()).Returns(new List<string> { Roles.Authorised });
         var command = new IssueOAuthAuthorizationCodeCommand(Email, Password, KnownClientId, RegisteredRedirectUri, CodeChallenge, null, IsLocalRequest: false);
@@ -115,8 +115,20 @@ public class IssueOAuthAuthorizationCodeCommandHandlerTests
 
         result.Code.ShouldBeNull();
         result.Error.ShouldBe(OAuthConstants.ErrorAccessDenied);
+        result.ErrorDescription.ShouldBe(OAuthConstants.AccountNotAllowedDescription);
         result.Failure.ShouldBe(OAuthIssueFailure.AccountNotAllowed);
         (await _context.OAuthAuthorizationCodes.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Handle_AdminAccount_IssuesCode()
+    {
+        var command = new IssueOAuthAuthorizationCodeCommand(Email, Password, KnownClientId, RegisteredRedirectUri, CodeChallenge, null, IsLocalRequest: false);
+
+        var result = await _handler.Handle(command, CancellationToken.None);
+
+        result.Code.ShouldNotBeNullOrEmpty();
+        (await _context.OAuthAuthorizationCodes.CountAsync()).ShouldBe(1);
     }
 
     [Test]

@@ -1,11 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /// <summary>
-/// Pins the HTTP gate of the autonomy level, the agent plan writes and minting personal access tokens: these
+/// Pins the HTTP gate of the autonomy level, the agent plan writes, minting personal access tokens and reading the
+/// MCP endpoint address: these
 /// endpoints require the same permissions as the Klacksy skills (CanManageAutomation, CanManageAccessTokens),
 /// which lie outside the planner floor. Reading one's own plans stays open, because the chat lists them on
 /// every open; listing and revoking one's own tokens stays open, so tokens issued before a downgrade can be cleaned up. The policy tests evaluate the registered policies for a planner (no role), a supervisor and
-/// an admin.
+/// an admin; access tokens are Admin only since the owner decision of 2026-11-22.
 /// </summary>
 
 using System.Reflection;
@@ -51,14 +52,15 @@ public class AutomationAndAccessTokenEndpointGuardTests
     }
 
     [Test]
-    public void PersonalAccessTokenMcpEndpoint_RequiresAccessTokenManagementWithThePinnedJwtScheme()
+    public void McpEndpointAddress_RequiresAccessTokenManagementWithThePinnedJwtScheme()
     {
-        var authorize = Action(typeof(PersonalAccessTokensController), nameof(PersonalAccessTokensController.GetMcpEndpoint))
-            .GetCustomAttribute<AuthorizeAttribute>(inherit: false);
+        var method = Action(typeof(PersonalAccessTokensController), nameof(PersonalAccessTokensController.GetMcpEndpoint));
+        var authorize = method.GetCustomAttribute<AuthorizeAttribute>(inherit: false);
 
         authorize.ShouldNotBeNull("PersonalAccessTokensController.GetMcpEndpoint must carry its own [Authorize]");
         authorize.Policy.ShouldBe(AuthorizationPolicies.RequireAccessTokenManagement);
         authorize.AuthenticationSchemes.ShouldBe(JwtBearerDefaults.AuthenticationScheme);
+        method.GetCustomAttribute<Microsoft.AspNetCore.Mvc.HttpGetAttribute>()!.Template.ShouldBe("mcp-endpoint");
     }
 
     [TestCase(nameof(PersonalAccessTokensController.GetOwnTokens))]

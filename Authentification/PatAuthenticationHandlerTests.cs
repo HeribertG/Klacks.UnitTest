@@ -263,6 +263,19 @@ public class PatAuthenticationHandlerTests
     }
 
     [Test]
+    public async Task AuthenticateAsync_SupervisorOwner_FailsBecauseTokensAreAdminOnly()
+    {
+        var (plaintext, _) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
+        SetupUser(Roles.Authorised);
+
+        var result = await AuthenticateAsync(BearerPrefix + plaintext);
+
+        result.Succeeded.ShouldBeFalse();
+        result.Failure!.Message.ShouldBe(InvalidTokenMessage);
+        await _repository.DidNotReceive().UpdateLastUsedAsync(Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task AuthenticateAsync_AdminOwner_Succeeds()
     {
         var (plaintext, _) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
@@ -274,15 +287,51 @@ public class PatAuthenticationHandlerTests
     }
 
     [Test]
-    public async Task AuthenticateAsync_SupervisorOwner_Fails()
+    public async Task AuthenticateAsync_OwnerWithoutAnyRole_FailsBecauseThePlannerHasNoTokenRight()
     {
         var (plaintext, _) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
-        SetupUser(Roles.Authorised);
+        SetupUserWithoutRoles();
 
         var result = await AuthenticateAsync(BearerPrefix + plaintext);
 
         result.Succeeded.ShouldBeFalse();
+        result.None.ShouldBeFalse();
         result.Failure!.Message.ShouldBe(InvalidTokenMessage);
+        await _repository.DidNotReceive().UpdateLastUsedAsync(Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task AuthenticateAsync_OwnerDemotedAfterTheTokenWorked_IsRefusedUntilPromotedBackToAdmin()
+    {
+        var (plaintext, _) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
+        var user = SetupUser(Roles.Admin);
+
+        var whileAdmin = await AuthenticateAsync(BearerPrefix + plaintext);
+        _userManager.GetRolesAsync(user).Returns(new List<string> { Roles.Authorised });
+        var afterDemotion = await AuthenticateAsync(BearerPrefix + plaintext);
+        _userManager.GetRolesAsync(user).Returns(new List<string> { Roles.Admin });
+        var afterPromotion = await AuthenticateAsync(BearerPrefix + plaintext);
+
+        whileAdmin.Succeeded.ShouldBeTrue();
+        afterDemotion.Succeeded.ShouldBeFalse();
+        afterDemotion.Failure!.Message.ShouldBe(InvalidTokenMessage);
+        afterPromotion.Succeeded.ShouldBeTrue();
+        afterPromotion.Ticket!.Principal.IsInRole(Roles.Admin).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task AuthenticateAsync_OAuthIssuedTokenOfSupervisorWhileModeTrusted_FailsForTheMissingRight()
+    {
+        var (plaintext, token) = SetupStoredToken(DateTime.UtcNow.AddDays(1), null);
+        token.IsOAuthIssued = true;
+        SetupUser(Roles.Authorised);
+        var policy = OAuthTrustTestPolicy.WithSetting(SettingKeys.OAuthConnectionsMode, OAuthConnectionModes.Trusted);
+
+        var result = await AuthenticateAsync(BearerPrefix + plaintext, policy);
+
+        result.Succeeded.ShouldBeFalse();
+        result.Failure!.Message.ShouldBe(InvalidTokenMessage);
+        await _repository.DidNotReceive().UpdateLastUsedAsync(Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -381,6 +430,14 @@ public class PatAuthenticationHandlerTests
 
         _userManager.FindByIdAsync(TestUserId).Returns(user);
         _userManager.GetRolesAsync(user).Returns(roles.Length == 0 ? new List<string> { AdminRole } : roles.ToList());
+
+        return user;
+    }
+
+    private AppUser SetupUserWithoutRoles()
+    {
+        var user = SetupUser();
+        _userManager.GetRolesAsync(user).Returns(new List<string>());
 
         return user;
     }

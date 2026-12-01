@@ -231,6 +231,14 @@ public class PermissionsTests
         Permissions.GetPermissionsForRole(Roles.Authorised).ShouldContain(Permissions.CanEditClientNotes);
     }
 
+    [TestCase(Roles.Admin, true)]
+    [TestCase(Roles.Authorised, false)]
+    [TestCase(Roles.User, false)]
+    public void AccessTokens_AreAdminOnly(string role, bool expected)
+    {
+        Permissions.HasPermission(Permissions.ExpandRoles([role]), Permissions.CanManageAccessTokens).ShouldBe(expected);
+    }
+
     [Test]
     public void Admin_HoldsEveryDeclaredPermissionIncludingClientNotes()
     {

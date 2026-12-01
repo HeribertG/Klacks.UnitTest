@@ -56,9 +56,9 @@ public class UserRoleChangeAdvisorTests
         var evaluation = UserRoleChangeAdvisor.Evaluate(Facts([Roles.Admin], Roles.Authorised));
 
         evaluation.RightsGained.ShouldBeEmpty();
+        evaluation.RightsLost.ShouldContain(Permissions.CanManageAccessTokens);
         evaluation.RightsLost.ShouldContain(Permissions.CanEditSettings);
         evaluation.RightsLost.ShouldContain(Permissions.CanViewSettings);
-        evaluation.RightsLost.ShouldContain(Permissions.CanManageAccessTokens);
         evaluation.RightsLost.ShouldContain(Permissions.CanDeleteClients);
         evaluation.RightsLost.ShouldNotContain(Permissions.CanEditShifts);
         Codes(evaluation).ShouldContain(UserRoleChangeFindingCode.AdminBypassLost);
