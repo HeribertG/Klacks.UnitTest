@@ -2,7 +2,7 @@
 
 /// <summary>
 /// Unit tests for the Abacus AbaConnect "LOHN FlatPreEntry" CH formatter: XML envelope structure,
-/// field population (no Factor), exact PreEntry output, PayrollType validation (1-8 digits), surcharge gating and
+/// one numbered Transaction per PreEntry, field population (no Factor), exact PreEntry output, PayrollType validation (1-8 digits), surcharge gating and
 /// skip accounting for unmapped base wages, surcharges and absences.
 /// </summary>
 
@@ -223,7 +223,7 @@ public class AbaConnectChExportFormatterTests
     }
 
     [Test]
-    public void Format_MultipleEntries_ProducesOneTaskWithRepeatedPreEntryElements()
+    public void Format_MultipleEntries_ProducesOneTaskWithOneNumberedTransactionPerPreEntry()
     {
         var data = DataWith(
             new PayrollDayEntry
@@ -243,8 +243,61 @@ public class AbaConnectChExportFormatterTests
         var xml = Parse(result.Content);
 
         xml.Root!.Elements("Task").Count().ShouldBe(1);
-        xml.Root!.XPathSelectElements(PreEntryXPath).Count().ShouldBe(2);
+        var transactions = xml.Root!.Element("Task")!.Elements("Transaction").ToList();
+
+        transactions.Select(t => t.Attribute("id")!.Value).ShouldBe(new[] { "1", "2" });
+        transactions.ShouldAllBe(t => t.Elements().Count() == 1 && t.Elements("PreEntry").Count() == 1);
+        transactions.Select(t => t.Element("PreEntry")!.Element("PeriodDate")!.Value).ShouldBe(new[] { "2026-01-15", "2026-01-16" });
         result.RecordCount.ShouldBe(2);
+    }
+
+    [Test]
+    public void Format_SkippedEntryBetweenWrittenOnes_LeavesNoGapInTransactionIds()
+    {
+        var data = DataWith(
+            new PayrollDayEntry
+            {
+                Date = new DateOnly(2026, 1, 15),
+                Kind = PayrollEntryKind.WorkHours,
+                Quantity = 8m,
+            },
+            new PayrollDayEntry
+            {
+                Date = new DateOnly(2026, 1, 16),
+                Kind = PayrollEntryKind.Surcharge,
+                Quantity = 2m,
+            },
+            new PayrollDayEntry
+            {
+                Date = new DateOnly(2026, 1, 17),
+                Kind = PayrollEntryKind.WorkHours,
+                Quantity = 7m,
+            });
+
+        var result = _formatter.Format(data, Config(surchargeWageType: string.Empty));
+        var transactions = Parse(result.Content).Root!.Element("Task")!.Elements("Transaction").ToList();
+
+        transactions.Select(t => t.Attribute("id")!.Value).ShouldBe(new[] { "1", "2" });
+        transactions.Select(t => t.Element("PreEntry")!.Element("PeriodDate")!.Value).ShouldBe(new[] { "2026-01-15", "2026-01-17" });
+        result.RecordCount.ShouldBe(2);
+        result.SkippedUnmappedSurchargeCount.ShouldBe(1);
+    }
+
+    [Test]
+    public void Format_NoWrittenEntry_ProducesTaskWithoutTransaction()
+    {
+        var data = DataWith(new PayrollDayEntry
+        {
+            Date = new DateOnly(2026, 1, 15),
+            Kind = PayrollEntryKind.Surcharge,
+            Quantity = 2m,
+        });
+
+        var result = _formatter.Format(data, Config(surchargeWageType: string.Empty));
+        var task = Parse(result.Content).Root!.Element("Task")!;
+
+        task.Element("Parameter").ShouldNotBeNull();
+        task.Elements("Transaction").ShouldBeEmpty();
     }
 
     [Test]
@@ -260,13 +313,15 @@ public class AbaConnectChExportFormatterTests
         var text = Encoding.UTF8.GetString(_formatter.Format(data, Config(baseWageType: "1000")).Content);
 
         text.ShouldContain(
-            "      <PreEntry mode=\"SAVE\">\r\n"
+            "    <Transaction id=\"1\">\r\n"
+            + "      <PreEntry mode=\"SAVE\">\r\n"
             + "        <EmployeeNumber>42</EmployeeNumber>\r\n"
             + "        <PeriodDate>2026-01-15</PeriodDate>\r\n"
             + "        <PeriodNumber>01</PeriodNumber>\r\n"
             + "        <PayrollType>1000</PayrollType>\r\n"
             + "        <Amount>8.500000</Amount>\r\n"
-            + "      </PreEntry>\r\n");
+            + "      </PreEntry>\r\n"
+            + "    </Transaction>\r\n");
         text.ShouldNotContain("Factor");
     }
 
