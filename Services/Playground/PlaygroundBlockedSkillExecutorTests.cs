@@ -170,6 +170,9 @@ public class PlaygroundBlockedSkillExecutorTests
     [TestCase("create_plan")]
     [TestCase("send_message")]
     [TestCase("update_speech_settings")]
+    [TestCase("email_schedule_to_client")]
+    [TestCase("update_email_settings")]
+    [TestCase("update_imap_settings")]
     public void NamedSkill_IsOnTheBlockList(string skillName) => PlaygroundBlockedSkills.IsBlocked(skillName).ShouldBeTrue();
 
     [TestCase("create_employee")]

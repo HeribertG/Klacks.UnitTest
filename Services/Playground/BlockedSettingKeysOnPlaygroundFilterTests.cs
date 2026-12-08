@@ -4,7 +4,8 @@
 /// Tests for BlockedSettingKeysOnPlaygroundFilter and the settings write endpoints it guards: with the mode on, a
 /// write of a DeepL, STT or TTS key or engine setting is answered with HTTP 403 (errorCode
 /// PLAYGROUND_FEATURE_BLOCKED, never 401 or a redirect) and never reaches the action; every other setting passes, and
-/// with the mode off everything passes. Also pins that the blocked key list covers every such key constant and that
+/// with the mode off everything passes. The outgoing and incoming mail server settings are blocked the same way. Also
+/// pins that the blocked key list covers every such key constant and that
 /// every install or download endpoint of the API carries BlockedOnPlayground.
 /// </summary>
 
@@ -31,6 +32,8 @@ public class BlockedSettingKeysOnPlaygroundFilterTests
 {
     private const string SettingArgumentName = "setting";
     private const string SpeechKeyPattern = "^(DEEPL_API_KEY|ASSISTANT_STT_ENGINE|ASSISTANT_TTS_PROVIDER|ASSISTANT_(STT|TTS)_API_KEY.*|ASSISTANT_TTS_LOCAL_.*)$";
+    private const string MailServerKeyPattern = "^(outgoingserver.*|incomingserver.*|enabledSSL|authenticationType|replyTo)$";
+    private const int KnownMailServerKeyCount = 15;
     private const string InstallOrDownloadPattern = "install|download";
     private const int MinimumKnownInstallOrDownloadEndpoints = 8;
 
@@ -59,6 +62,15 @@ public class BlockedSettingKeysOnPlaygroundFilterTests
     private static string[] UpdateKeyConstants() =>
         [SettingConstants.UPDATE_CHANNEL, SettingConstants.UPDATE_PINNED_VERSION];
 
+    private static string[] MailServerKeyConstants() =>
+        typeof(SettingConstants)
+            .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .Where(value => Regex.IsMatch(value, MailServerKeyPattern, RegexOptions.IgnoreCase))
+            .Distinct()
+            .ToArray();
+
     private static string[] OAuthKeyConstants() =>
         [
             Klacks.Api.Domain.Constants.SettingKeys.OAuthConnectionsMode,
@@ -84,12 +96,45 @@ public class BlockedSettingKeysOnPlaygroundFilterTests
     };
 
     [Test]
-    public void BlockedKeyList_CoversEverySpeechTranslationUpdateAndOAuthKeyConstant()
+    public void BlockedKeyList_CoversEverySpeechTranslationUpdateOAuthAndMailServerKeyConstant()
     {
-        var expected = SpeechKeyConstants().Concat(UpdateKeyConstants()).Concat(OAuthKeyConstants()).ToArray();
+        var expected = SpeechKeyConstants()
+            .Concat(UpdateKeyConstants())
+            .Concat(OAuthKeyConstants())
+            .Concat(MailServerKeyConstants())
+            .ToArray();
 
         expected.ShouldNotBeEmpty();
         PlaygroundBlockedSettingKeys.Keys.OrderBy(k => k).ShouldBe(expected.OrderBy(k => k));
+    }
+
+    [Test]
+    public void MailServerKeyConstants_FindEveryOutgoingAndIncomingServerSetting()
+    {
+        var keys = MailServerKeyConstants();
+
+        keys.Length.ShouldBe(KnownMailServerKeyCount);
+        keys.ShouldContain(SettingConstants.APP_OUTGOING_SERVER);
+        keys.ShouldContain(SettingConstants.APP_OUTGOING_SERVER_PASSWORD);
+        keys.ShouldContain(SettingConstants.APP_INCOMING_SERVER);
+        keys.ShouldContain(SettingConstants.APP_INCOMING_SERVER_POLL_INTERVAL);
+    }
+
+    [Test]
+    public async Task ModeOn_MailServerSetting_AnswersForbiddenAndNeverRunsTheAction()
+    {
+        _mode.IsActive.Returns(true);
+
+        foreach (var key in MailServerKeyConstants())
+        {
+            var context = Executing(key);
+            var ran = false;
+
+            await _sut.OnActionExecutionAsync(context, Next(() => ran = true));
+
+            ran.ShouldBeFalse(key);
+            context.Result.ShouldBeOfType<ObjectResult>().StatusCode.ShouldBe(StatusCodes.Status403Forbidden, key);
+        }
     }
 
     [Test]

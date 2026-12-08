@@ -16,6 +16,8 @@
 /// reset, so a visitor's logo, icon or profile picture would stay for every later visitor; download stays open.
 /// The same holds for the ERP drop folder: both UI uploads, the token push upload and minting an import token are
 /// blocked; listing files and tokens stays open.
+/// Sending a schedule by email (ScheduleReportController.Send) is blocked: a visitor chooses the recipient and the
+/// attachment, so the demo would mail in the operator's name.
 /// </summary>
 
 using System.Reflection;
@@ -48,6 +50,7 @@ public class PlaygroundBlockedEndpointsTests
     [TestCase("GeneralSettingsController", "TestEmailConfiguration")]
     [TestCase("ReceivedEmailController", "TestImapConnection")]
     [TestCase("ReceivedEmailController", "Translate")]
+    [TestCase("ScheduleReportController", "Send")]
     [TestCase("IdentityProvidersController", "PostIdentityProvider")]
     [TestCase("IdentityProvidersController", "PutIdentityProvider")]
     [TestCase("IdentityProvidersController", "TestConnection")]
