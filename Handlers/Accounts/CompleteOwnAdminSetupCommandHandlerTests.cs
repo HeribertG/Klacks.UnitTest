@@ -10,7 +10,9 @@ using Klacks.Api.Domain.Exceptions;
 using Klacks.Api.Domain.Models.Authentification;
 using Klacks.Api.Domain.Services.Accounts;
 using Klacks.Api.Infrastructure.Mediator;
+using Klacks.UnitTest.TestHelpers;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 
 namespace Klacks.UnitTest.Handlers.Accounts;
 
@@ -25,7 +27,12 @@ public class CompleteOwnAdminSetupCommandHandlerTests
     private IAdministratorRoleLock _administratorRoleLock = null!;
     private IUsernameGeneratorService _usernameGeneratorService = null!;
     private IUnitOfWork _unitOfWork = null!;
+    private IRefreshTokenService _refreshTokenService = null!;
+    private IPersonalAccessTokenRepository _personalAccessTokenRepository = null!;
+    private RecordingLogger<CompleteOwnAdminSetupCommandHandler> _logger = null!;
     private CompleteOwnAdminSetupCommandHandler _sut = null!;
+    private bool _inTransaction;
+    private bool _transactionDelegateFailed;
 
     [SetUp]
     public void SetUp()
@@ -35,8 +42,19 @@ public class CompleteOwnAdminSetupCommandHandlerTests
         _administratorRoleLock = Substitute.For<IAdministratorRoleLock>();
         _usernameGeneratorService = Substitute.For<IUsernameGeneratorService>();
         _unitOfWork = Substitute.For<IUnitOfWork>();
+        _refreshTokenService = Substitute.For<IRefreshTokenService>();
+        _personalAccessTokenRepository = Substitute.For<IPersonalAccessTokenRepository>();
+        _logger = new RecordingLogger<CompleteOwnAdminSetupCommandHandler>();
+        _inTransaction = false;
+        _transactionDelegateFailed = false;
         _unitOfWork.ExecuteInTransactionAsync(Arg.Any<Func<Task<bool>>>())
-            .Returns(ci => ci.ArgAt<Func<Task<bool>>>(0)());
+            .Returns(ci => RunAsTransactionAsync(ci.ArgAt<Func<Task<bool>>>(0)));
+        _refreshTokenService
+            .When(service => service.RemoveAllUserRefreshTokensAsync(Arg.Any<string>()))
+            .Do(_ => _inTransaction.ShouldBeTrue(RevocationOutsideTheTransaction));
+        _personalAccessTokenRepository
+            .When(repository => repository.RevokeAllByUserAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()))
+            .Do(_ => _inTransaction.ShouldBeTrue(RevocationOutsideTheTransaction));
         _usernameGeneratorService.GenerateUniqueUsernameAsync(Arg.Any<string>(), Arg.Any<string>())
             .Returns(GeneratedUserName);
 
@@ -47,13 +65,43 @@ public class CompleteOwnAdminSetupCommandHandlerTests
             _usernameGeneratorService,
             new AuthMapper(),
             _unitOfWork,
-            Substitute.For<Microsoft.Extensions.Logging.ILogger<CompleteOwnAdminSetupCommandHandler>>());
+            _refreshTokenService,
+            _personalAccessTokenRepository,
+            _logger);
+    }
+
+    private const string RevocationOutsideTheTransaction =
+        "The tokens of the seed admin must be removed inside the transaction that deactivates it.";
+
+    /// <summary>
+    /// Stands in for IUnitOfWork.ExecuteInTransactionAsync: marks the time the delegate runs and notes a failure that
+    /// leaves the delegate, which is what makes the real unit of work roll back.
+    /// </summary>
+    private async Task<bool> RunAsTransactionAsync(Func<Task<bool>> operation)
+    {
+        _inTransaction = true;
+        try
+        {
+            return await operation();
+        }
+        catch
+        {
+            _transactionDelegateFailed = true;
+            throw;
+        }
+        finally
+        {
+            _inTransaction = false;
+        }
     }
 
     private const string TypedSetupCode = "ABCD-EFGH-JK23";
+    private const string RemoteAddress = "203.0.113.7";
+    private const string ForgedLogLine = "\r\nforged line";
 
     private static CompleteOwnAdminSetupCommand Cmd(
-        string email = "new-admin@example.com", string firstName = "New", bool isFirstStart = false) =>
+        string email = "new-admin@example.com", string firstName = "New", bool isFirstStart = false,
+        string? remoteAddress = null) =>
         new(new RegistrationResource
         {
             Email = email,
@@ -61,7 +109,7 @@ public class CompleteOwnAdminSetupCommandHandlerTests
             LastName = "Admin",
             Password = "Password1!",
             UserName = ClientUserName,
-        }, isFirstStart, IsLocalRequest: false, SetupCode: TypedSetupCode);
+        }, isFirstStart, IsLocalRequest: false, SetupCode: TypedSetupCode, RemoteAddress: remoteAddress);
 
     private void SetupCodeAccepted()
     {
@@ -131,6 +179,8 @@ public class CompleteOwnAdminSetupCommandHandlerTests
             _userManagementService.RegisterUserAsync(Arg.Any<AppUser>(), "Password1!");
             _userManagementService.ChangeUserRoleAsync(Arg.Any<string>(), Roles.Admin, true);
             _userManagementService.DeactivateUserAsync(Guid.Parse(SystemAccounts.SeedAdminUserId), Arg.Any<string>());
+            _refreshTokenService.RemoveAllUserRefreshTokensAsync(SystemAccounts.SeedAdminUserId);
+            _personalAccessTokenRepository.RevokeAllByUserAsync(SystemAccounts.SeedAdminUserId, cts.Token);
         });
         await _gateService.DidNotReceive().IsGateActiveAsync();
     }
@@ -150,6 +200,22 @@ public class CompleteOwnAdminSetupCommandHandlerTests
         await _administratorRoleLock.DidNotReceive().AcquireAsync(Arg.Any<CancellationToken>());
         await _userManagementService.DidNotReceive().RegisterUserAsync(Arg.Any<AppUser>(), Arg.Any<string>());
         await _userManagementService.DidNotReceive().DeactivateUserAsync(Arg.Any<Guid>(), Arg.Any<string>());
+        _logger.Entries.ShouldNotContain(entry => entry.Level == LogLevel.Warning);
+    }
+
+    [Test]
+    public async Task Handle_FirstStartWithARejectedSetupCode_LogsAWarningWithTheRemoteAddressAndNeverTheTypedCode()
+    {
+        _gateService.IsFirstStartCodeAccepted(false, TypedSetupCode).Returns(false);
+
+        await Should.ThrowAsync<ConflictException>(async () => await _sut.Handle(
+            Cmd(isFirstStart: true, remoteAddress: RemoteAddress + ForgedLogLine), CancellationToken.None));
+
+        var warning = _logger.Entries.Single(entry => entry.Level == LogLevel.Warning);
+        warning.Message.ShouldContain(RemoteAddress);
+        warning.Message.ShouldNotContain(TypedSetupCode);
+        warning.Message.Contains('\r').ShouldBeFalse();
+        warning.Message.Contains('\n').ShouldBeFalse();
     }
 
     [Test]
@@ -219,6 +285,34 @@ public class CompleteOwnAdminSetupCommandHandlerTests
         await _userManagementService.Received(1).RegisterUserAsync(Arg.Any<AppUser>(), "Password1!");
         await _userManagementService.Received(1).DeactivateUserAsync(
             Guid.Parse(SystemAccounts.SeedAdminUserId), Arg.Any<string>());
+        await _refreshTokenService.Received(1).RemoveAllUserRefreshTokensAsync(SystemAccounts.SeedAdminUserId);
+        await _personalAccessTokenRepository.Received(1).RevokeAllByUserAsync(
+            SystemAccounts.SeedAdminUserId, Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Handle_ARevocationFails_TheFailureLeavesTheTransactionDelegate(bool refreshTokensFail)
+    {
+        GateActive();
+        AllStepsSucceed();
+        var failure = new InvalidOperationException("revocation failed");
+        if (refreshTokensFail)
+        {
+            _refreshTokenService.RemoveAllUserRefreshTokensAsync(Arg.Any<string>())
+                .Returns(Task.FromException(failure));
+        }
+        else
+        {
+            _personalAccessTokenRepository.RevokeAllByUserAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromException<int>(failure));
+        }
+
+        var thrown = await Should.ThrowAsync<InvalidOperationException>(
+            async () => await _sut.Handle(Cmd(), CancellationToken.None));
+
+        thrown.ShouldBeSameAs(failure);
+        _transactionDelegateFailed.ShouldBeTrue();
     }
 
     [Test]
@@ -407,5 +501,8 @@ public class CompleteOwnAdminSetupCommandHandlerTests
             async () => await _sut.Handle(Cmd(), CancellationToken.None));
 
         ex.Message.ShouldBe(AdminSetupMessages.SeedAdminNotDeactivated);
+        await _refreshTokenService.DidNotReceive().RemoveAllUserRefreshTokensAsync(Arg.Any<string>());
+        await _personalAccessTokenRepository.DidNotReceive().RevokeAllByUserAsync(
+            Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 }

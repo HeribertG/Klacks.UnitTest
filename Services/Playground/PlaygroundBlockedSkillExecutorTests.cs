@@ -173,6 +173,10 @@ public class PlaygroundBlockedSkillExecutorTests
     [TestCase("email_schedule_to_client")]
     [TestCase("update_email_settings")]
     [TestCase("update_imap_settings")]
+    [TestCase("update_erp_drop_point_settings")]
+    [TestCase("trigger_erp_import_run")]
+    [TestCase("create_erp_import_token")]
+    [TestCase("revoke_erp_import_token")]
     public void NamedSkill_IsOnTheBlockList(string skillName) => PlaygroundBlockedSkills.IsBlocked(skillName).ShouldBeTrue();
 
     [TestCase("create_employee")]

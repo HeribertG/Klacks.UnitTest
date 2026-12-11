@@ -325,9 +325,9 @@ public class IssueOAuthAuthorizationCodeCommandHandlerTests
     }
 
     [Test]
-    public async Task Handle_SeedAdminReservedForTheSetupCode_RefusesBeforeThePasswordIsChecked()
+    public async Task Handle_RefusedSeedAdminSignIn_IsAnsweredBeforeThePasswordIsChecked()
     {
-        _adminSetupGateService.IsSeedAdminSignInReservedForSetupCodeAsync(SeedAdminEmail, false).Returns(true);
+        _adminSetupGateService.IsSeedAdminSignInRefusedAsync(SeedAdminEmail, false).Returns(true);
         var command = new IssueOAuthAuthorizationCodeCommand(SeedAdminEmail, SeedAdminPassword, KnownClientId, RegisteredRedirectUri, CodeChallenge, null, IsLocalRequest: false);
 
         var result = await _handler.Handle(command, CancellationToken.None);
@@ -340,12 +340,12 @@ public class IssueOAuthAuthorizationCodeCommandHandlerTests
     }
 
     [Test]
-    public async Task Handle_PassesTheRequestOriginToTheReservationCheck()
+    public async Task Handle_PassesTheRequestOriginToTheSeedAdminRefusalCheck()
     {
         var command = new IssueOAuthAuthorizationCodeCommand(Email, Password, KnownClientId, RegisteredRedirectUri, CodeChallenge, null, IsLocalRequest: true);
 
         await _handler.Handle(command, CancellationToken.None);
 
-        await _adminSetupGateService.Received(1).IsSeedAdminSignInReservedForSetupCodeAsync(Email, true);
+        await _adminSetupGateService.Received(1).IsSeedAdminSignInRefusedAsync(Email, true);
     }
 }

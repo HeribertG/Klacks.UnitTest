@@ -14,8 +14,11 @@
 /// depends on them.
 /// Image upload and delete (LoadFileController) are blocked as well: the images directory is not part of the nightly
 /// reset, so a visitor's logo, icon or profile picture would stay for every later visitor; download stays open.
-/// The same holds for the ERP drop folder: both UI uploads, the token push upload and minting an import token are
-/// blocked; listing files and tokens stays open.
+/// The same holds for the ERP drop folder: both UI uploads, the token push upload, minting and revoking an import
+/// token, retrying or deleting a delivered file and starting an import run are blocked; listing files and tokens stays
+/// open. Creating, changing and deleting a drop point is blocked as well (its source system, folder prefix and on/off
+/// switch apply to every later visitor); reading the drop points stays open. A structural test pins that every
+/// non-GET action of the two ERP drop-point controllers is blocked, so a new write there cannot be forgotten.
 /// Sending a schedule by email (ScheduleReportController.Send) is blocked: a visitor chooses the recipient and the
 /// attachment, so the demo would mail in the operator's name.
 /// </summary>
@@ -95,6 +98,13 @@ public class PlaygroundBlockedEndpointsTests
     [TestCase("TranscriptionDictionaryController", "Delete")]
     [TestCase("ErpDropPointsController", "UploadErpOrderFileToDefault")]
     [TestCase("ErpDropPointsController", "UploadErpOrderFile")]
+    [TestCase("ErpDropPointsController", "PostErpDropPoint")]
+    [TestCase("ErpDropPointsController", "PutErpDropPoint")]
+    [TestCase("ErpDropPointsController", "DeleteErpDropPoint")]
+    [TestCase("ErpDropPointsController", "RetryErpOrderFile")]
+    [TestCase("ErpDropPointsController", "DeleteErpOrderFile")]
+    [TestCase("ErpDropPointsController", "TriggerImportRun")]
+    [TestCase("ErpImportTokensController", "Revoke")]
     [TestCase("ErpOrderUploadController", "Upload")]
     [TestCase("ErpImportTokensController", "Create")]
     public void WriteOrCostEndpoint_IsBlockedOnPlayground(string controller, string method)
@@ -146,6 +156,8 @@ public class PlaygroundBlockedEndpointsTests
     [TestCase("UpdateController", "GetConfig")]
     [TestCase("ErpDropPointsController", "GetDefaultErpDropPointFiles")]
     [TestCase("ErpDropPointsController", "GetDefaultErpDropPoint")]
+    [TestCase("ErpDropPointsController", "GetErpDropPoints")]
+    [TestCase("ErpDropPointsController", "GetErpDropPoint")]
     [TestCase("ErpImportTokensController", "GetForDropPoint")]
     public void SessionOrReadEndpoint_StaysOpen(string controller, string method)
     {
@@ -204,6 +216,23 @@ public class PlaygroundBlockedEndpointsTests
         writes.ShouldAllBe(m => IsBlocked(m));
         reads.Select(m => m.Name).ShouldBe(["SingleFile"]);
         reads.ShouldAllBe(m => !IsBlocked(m));
+    }
+
+    [TestCase("ErpDropPointsController")]
+    [TestCase("ErpImportTokensController")]
+    public void EveryErpDropPointWrite_IsBlockedOnPlayground_AndEveryReadStaysOpen(string controllerName)
+    {
+        var actions = Controller(controllerName)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes().Any(a => a is HttpMethodAttribute))
+            .ToList();
+        var reads = actions.Where(m => m.GetCustomAttributes().Any(a => a is HttpGetAttribute)).ToList();
+        var writes = actions.Except(reads).ToList();
+
+        reads.ShouldNotBeEmpty();
+        writes.ShouldNotBeEmpty();
+        writes.Where(m => !IsBlocked(m)).Select(m => m.Name).ShouldBeEmpty();
+        reads.Where(m => IsBlocked(m)).Select(m => m.Name).ShouldBeEmpty();
     }
 
     [Test]

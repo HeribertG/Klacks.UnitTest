@@ -1,3 +1,5 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
 using System.Text;
 using Klacks.Api.Infrastructure.Services.Imports;
 using Shouldly;
@@ -339,6 +341,73 @@ public class XmlOrderImportParserTests
         result.HasErrors.ShouldBeTrue();
         result.Orders.ShouldBeEmpty();
         result.Errors.ShouldAllBe(e => e.OrderIndex == null, "a file-level error belongs to no order");
+    }
+
+    private const string MinimalOrderBody = """
+          <Order>
+            <ExternalOrderReference>ORD-DTD</ExternalOrderReference>
+            <Customer>
+              <Company>COMPANY_PLACEHOLDER</Company>
+              <Address>
+                <Street>Hauptstrasse 5</Street>
+                <Zip>4000</Zip>
+              </Address>
+            </Customer>
+            <FromDate>2026-08-01</FromDate>
+            <UntilDate>2026-12-31</UntilDate>
+            <StartTime>07:00</StartTime>
+            <EndTime>15:00</EndTime>
+            <Weekdays monday="true" />
+          </Order>
+        """;
+
+    private static string MinimalBatch(string prolog, string company) =>
+        prolog
+        + "<ErpOrderImport schemaVersion=\"1\" sourceSystemId=\"erp-1\">\n"
+        + MinimalOrderBody.Replace("COMPANY_PLACEHOLDER", company)
+        + "\n</ErpOrderImport>";
+
+    [Test]
+    public void Parse_MinimalBatchWithoutDocumentType_IsAccepted()
+    {
+        var result = _parser.Parse(ToStream(MinimalBatch(string.Empty, "Spitex Musterhausen")));
+
+        result.HasErrors.ShouldBeFalse();
+        result.Orders.ShouldHaveSingleItem().ExternalOrderReference.ShouldBe("ORD-DTD");
+    }
+
+    [TestCase("<!DOCTYPE ErpOrderImport>\n", "Spitex Musterhausen")]
+    [TestCase("<!DOCTYPE ErpOrderImport [ <!ENTITY company \"Injected Company\"> ]>\n", "&company;")]
+    [TestCase("<!DOCTYPE ErpOrderImport [ <!ENTITY company SYSTEM \"file:///etc/hostname\"> ]>\n", "&company;")]
+    public void Parse_DocumentTypeDeclaration_IsRejectedAsMalformedAndYieldsNoOrder(string prolog, string company)
+    {
+        var result = _parser.Parse(ToStream(MinimalBatch(prolog, company)));
+
+        result.Orders.ShouldBeEmpty();
+        var error = result.Errors.ShouldHaveSingleItem();
+        error.Field.ShouldBe("ErpOrderImport");
+        error.Message.ShouldStartWith("Malformed XML");
+        error.OrderIndex.ShouldBeNull();
+    }
+
+    [Test]
+    public void ReaderSettings_ProhibitDocumentTypesAndCapTheDocumentAtTheFileSizeLimit()
+    {
+        var settings = XmlOrderImportParser.CreateReaderSettings();
+
+        settings.DtdProcessing.ShouldBe(System.Xml.DtdProcessing.Prohibit);
+        settings.MaxCharactersInDocument.ShouldBe(Klacks.Api.Domain.Constants.ErpImportFileLimits.MaxFileSizeBytes);
+        settings.MaxCharactersInDocument.ShouldBeGreaterThan(0L);
+    }
+
+    [Test]
+    public void Parse_FileLevelError_StillCarriesTheLineNumberOfTheRootElement()
+    {
+        var xml = "<!-- delivered by the ERP -->\n<ErpOrderImport schemaVersion=\"99\" sourceSystemId=\"erp-1\" />";
+
+        var result = _parser.Parse(ToStream(xml));
+
+        result.Errors.ShouldHaveSingleItem().LineNumber.ShouldBe(2);
     }
 
     [Test]

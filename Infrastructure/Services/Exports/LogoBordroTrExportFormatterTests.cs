@@ -274,6 +274,28 @@ public class LogoBordroTrExportFormatterTests
         sheet.Cell(2, 4).GetString().ShouldBe("01012");
         sheet.Cell(3, 4).IsEmpty().ShouldBeTrue();
     }
+
+    [TestCase("=1+1")]
+    [TestCase("+SUM(A1:A9)")]
+    [TestCase("-2+3")]
+    [TestCase("@SUM(A1)")]
+    public void Format_NameStartingWithAFormulaTrigger_StaysATextCellWithoutFormula(string name)
+    {
+        var data = BuildData();
+        data.Employees[0].FirstName = name;
+        data.Employees[0].LastName = name;
+
+        var sheet = OpenSheet(_formatter.Format(data, Config()));
+
+        foreach (var column in new[] { 2, 3 })
+        {
+            var cell = sheet.Cell(3, column);
+            cell.HasFormula.ShouldBeFalse();
+            cell.DataType.ShouldBe(XLDataType.Text);
+            cell.GetString().ShouldBe(name);
+        }
+    }
+
     private static IXLWorksheet OpenSheet(PayrollExportResult result)
     {
         using var stream = new MemoryStream(result.Content);

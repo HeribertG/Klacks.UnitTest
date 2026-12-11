@@ -43,6 +43,7 @@ public class GetSetupStatusQueryHandlerTests
         var gate = Substitute.For<IAdminSetupGateService>();
         gate.IsFirstStartReachable(isLocalRequest).Returns(true);
         gate.IsFirstStartSetupOpenAsync().Returns(true);
+        gate.IsFirstStartCodeRequired(isLocalRequest).Returns(requiresSetupCode);
         var sut = new GetSetupStatusQueryHandler(gate, Options.Create(new IdentityOptions()));
 
         var status = await sut.Handle(
@@ -52,6 +53,55 @@ public class GetSetupStatusQueryHandlerTests
         status.RequiresSetupCode.ShouldBe(requiresSetupCode);
         status.PasswordPolicy.ShouldNotBeNull();
         await gate.DidNotReceive().IsGateActiveAsync();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Handle_FirstStartWhileOpen_ReportsWhetherTheInstallationIsInUse(bool installationInUse)
+    {
+        var gate = Substitute.For<IAdminSetupGateService>();
+        gate.IsFirstStartReachable(false).Returns(true);
+        gate.IsFirstStartSetupOpenAsync().Returns(true);
+        gate.IsInstallationInUseAsync().Returns(installationInUse);
+        var sut = new GetSetupStatusQueryHandler(gate, Options.Create(new IdentityOptions()));
+
+        var status = await sut.Handle(new GetSetupStatusQuery(IsFirstStart: true), CancellationToken.None);
+
+        status.InstallationInUse.ShouldBe(installationInUse);
+    }
+
+    [Test]
+    public async Task Handle_FirstStartWhenClosed_NeverTellsWhetherTheInstallationIsInUse()
+    {
+        var gate = Substitute.For<IAdminSetupGateService>();
+        gate.IsFirstStartReachable(false).Returns(true);
+        gate.IsFirstStartSetupOpenAsync().Returns(false);
+        gate.IsInstallationInUseAsync().Returns(true);
+        gate.IsFirstStartCodeRequired(false).Returns(true);
+        var sut = new GetSetupStatusQueryHandler(gate, Options.Create(new IdentityOptions()));
+
+        var status = await sut.Handle(new GetSetupStatusQuery(IsFirstStart: true), CancellationToken.None);
+
+        status.InstallationInUse.ShouldBeFalse();
+        status.RequiresSetupCode.ShouldBeFalse();
+        await gate.DidNotReceive().IsInstallationInUseAsync();
+    }
+
+    [Test]
+    public async Task Handle_SignedInStatus_CarriesNeitherTheCodeFlagNorTheInUseFlag()
+    {
+        var gate = Substitute.For<IAdminSetupGateService>();
+        gate.IsGateActiveAsync().Returns(true);
+        gate.IsInstallationInUseAsync().Returns(true);
+        gate.IsFirstStartCodeRequired(Arg.Any<bool>()).Returns(true);
+        var sut = new GetSetupStatusQueryHandler(gate, Options.Create(new IdentityOptions()));
+
+        var status = await sut.Handle(new GetSetupStatusQuery(), CancellationToken.None);
+
+        status.RequiresOwnAdmin.ShouldBeTrue();
+        status.RequiresSetupCode.ShouldBeFalse();
+        status.InstallationInUse.ShouldBeFalse();
+        await gate.DidNotReceive().IsInstallationInUseAsync();
     }
 
     [Test]

@@ -102,6 +102,41 @@ public class TemeljnicaHrSiExportFormatterTests
         _formatter.FileExtension.ShouldBe(".xlsx");
     }
 
+    [TestCase("=1+1")]
+    [TestCase("+SUM(A1:A9)")]
+    [TestCase("-2+3")]
+    [TestCase("@SUM(A1)")]
+    public void Format_FreeTextStartingWithAFormulaTrigger_StaysATextCellWithoutFormula(string text)
+    {
+        var sheet = OpenSheet(BuildData(o =>
+        {
+            o.CustomerName = text;
+            o.OrderName = text;
+            o.OrderAbbreviation = text;
+            o.ExternalOrderReference = text;
+            o.SourceSystemId = text;
+            o.WorkEntries[0].EmployeeName = text;
+        }));
+
+        var expectedByColumn = new Dictionary<int, string>
+        {
+            [4] = text,
+            [7] = text,
+            [8] = text,
+            [13] = text,
+            [14] = text,
+            [15] = $"{text} - {text}",
+        };
+
+        foreach (var (column, expected) in expectedByColumn)
+        {
+            var cell = sheet.Cell(2, column);
+            cell.HasFormula.ShouldBeFalse();
+            cell.DataType.ShouldBe(XLDataType.Text);
+            cell.GetString().ShouldBe(expected);
+        }
+    }
+
     private IXLWorksheet OpenSheet(OrderExportData data)
     {
         var content = _formatter.Format(data, new ExportOptions { CurrencyCode = "EUR" });

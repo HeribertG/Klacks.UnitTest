@@ -111,7 +111,8 @@ public class SetupControllerFirstStartTests
                 command.IsFirstStart
                 && command.NewAdmin == registration
                 && command.IsLocalRequest == isLocal
-                && command.SetupCode == "ABCD-EFGH-JK23"),
+                && command.SetupCode == "ABCD-EFGH-JK23"
+                && command.RemoteAddress == remoteAddress),
             Arg.Any<CancellationToken>());
     }
 }

@@ -21,6 +21,8 @@ public class OmegaSkExportFormatterTests
     private const int ItemTypeColumn = 1;
     private const int ItemWorkerNumberColumn = 24;
     private const int DocumentHeaderIssueDateColumn = 9;
+    private const int DocumentHeaderPartnerNameColumn = 6;
+    private const int ItemTextColumn = 8;
 
     private OmegaSkExportFormatter _formatter = null!;
 
@@ -87,6 +89,54 @@ public class OmegaSkExportFormatterTests
 
         var headerLine = lines.Single(l => l.StartsWith("R01\t"));
         headerLine.Split(Tab)[DocumentHeaderIssueDateColumn].ShouldBe("10.01.2026");
+    }
+
+    [TestCase("=HYPERLINK(\"http://attacker.example\")")]
+    [TestCase("+41 Reinigung")]
+    [TestCase("-Minus AG")]
+    [TestCase("@Home Services")]
+    public void Format_PartnerNameStartingWithAFormulaTrigger_IsPrefixedSoASpreadsheetReadsText(string name)
+    {
+        var lines = FormatLines(BuildData(o => o.CustomerName = name));
+
+        lines.Single(l => l.StartsWith("R01\t")).Split(Tab)[DocumentHeaderPartnerNameColumn].ShouldBe("'" + name);
+    }
+
+    [Test]
+    public void Format_OrderNameUsedAsPartnerName_IsGuardedAsWell()
+    {
+        var lines = FormatLines(BuildData(o =>
+        {
+            o.CustomerName = null;
+            o.OrderName = "=1+1";
+        }));
+
+        lines.Single(l => l.StartsWith("R01\t")).Split(Tab)[DocumentHeaderPartnerNameColumn].ShouldBe("'=1+1");
+    }
+
+    [Test]
+    public void Format_ItemTextStartingWithAFormulaTrigger_IsPrefixedSoASpreadsheetReadsText()
+    {
+        var lines = FormatLines(BuildData(o => o.WorkEntries[0].EmployeeName = "=cmd|' /C calc'!A0"));
+
+        lines.Single(l => l.StartsWith("R02\t")).Split(Tab)[ItemTextColumn].ShouldBe("'=cmd|' /C calc'!A0");
+    }
+
+    [Test]
+    public void Format_FormulaTriggerBehindAStrippedTab_IsStillGuarded()
+    {
+        var lines = FormatLines(BuildData(o => o.CustomerName = "\t=1+1"));
+
+        lines.Single(l => l.StartsWith("R01\t")).Split(Tab)[DocumentHeaderPartnerNameColumn].ShouldBe("'=1+1");
+    }
+
+    [Test]
+    public void Format_OrdinaryTexts_StayUnchanged()
+    {
+        var lines = FormatLines(BuildData(_ => { }));
+
+        lines.Single(l => l.StartsWith("R01\t")).Split(Tab)[DocumentHeaderPartnerNameColumn].ShouldBe("Acme");
+        lines.Single(l => l.StartsWith("R02\t")).Split(Tab)[ItemTextColumn].ShouldBe("Worker One");
     }
 
     private string[] FormatLines(OrderExportData data)

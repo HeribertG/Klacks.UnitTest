@@ -346,6 +346,21 @@ public class MeritPalkEeExportFormatterTests
         result.SkippedUnsupportedUnitCount.ShouldBe(1);
     }
 
+    [TestCase("=cmd|' /C calc'!A0", "'=cmd|' /C calc'!A0")]
+    [TestCase("+Mari", "'+Mari")]
+    [TestCase("-Mari", "'-Mari")]
+    [TestCase("@Mari", "'@Mari")]
+    [TestCase(" =1+1", "'=1+1")]
+    [TestCase("Tamm, Mari", "Tamm, Mari")]
+    public void Format_EmployeeNameStartingWithAFormulaTrigger_IsPrefixedSoASpreadsheetReadsText(string fullName, string expected)
+    {
+        var data = DataFor(Employee(9, fullName, Hours(PayrollEntryKind.WorkHours, 1, 2m)));
+
+        var result = _formatter.Format(data, Config());
+
+        Decode(result.Content).ShouldBe(ExpectedHeader + $"9;{expected};;100;;2,00;;;;;;" + Crlf);
+    }
+
     [Test]
     public void Format_StripsDelimiterAndLineBreaksFromFreeText()
     {
