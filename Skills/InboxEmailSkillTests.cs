@@ -176,6 +176,64 @@ public class InboxEmailSkillTests
         await _mediator.DidNotReceive().Send(Arg.Any<MoveEmailToFolderCommand>(), Arg.Any<CancellationToken>());
     }
 
+    [TestCase("trash")]
+    [TestCase("TRASH")]
+    [TestCase("Deleted Items")]
+    [TestCase("deleted items")]
+    [TestCase("  Deleted Items  ")]
+    public async Task MoveEmail_RefusesTheTrash_ByAliasOrLiteralImapName_InAnyCase(string folder)
+    {
+        var id = Guid.NewGuid();
+        _mediator.Send(Arg.Any<GetReceivedEmailQuery>(), Arg.Any<CancellationToken>()).Returns(Email(id));
+        _folderRepository.ExistsByImapNameAsync(Arg.Any<string>()).Returns(true);
+        var skill = new MoveEmailToFolderSkill(_mediator, _folderRepository);
+
+        var parameters = P(id);
+        parameters["folder"] = folder;
+        var result = await skill.ExecuteAsync(Ctx(), parameters);
+
+        result.Success.ShouldBeFalse();
+        result.Message.ShouldContain("delete_email");
+        await _mediator.DidNotReceive().Send(Arg.Any<MoveEmailToFolderCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task MoveEmail_StillMovesToAnotherLiteralFolder()
+    {
+        var id = Guid.NewGuid();
+        _mediator.Send(Arg.Any<GetReceivedEmailQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Email(id, folder: "INBOX"), Email(id, folder: "Projekte"));
+        _folderRepository.ExistsByImapNameAsync("Projekte").Returns(true);
+        _mediator.Send(Arg.Any<MoveEmailToFolderCommand>(), Arg.Any<CancellationToken>()).Returns(true);
+        var skill = new MoveEmailToFolderSkill(_mediator, _folderRepository);
+
+        var parameters = P(id);
+        parameters["folder"] = "Projekte";
+        var result = await skill.ExecuteAsync(Ctx(), parameters);
+
+        result.Success.ShouldBeTrue(result.Message);
+        await _mediator.Received(1).Send(
+            Arg.Is<MoveEmailToFolderCommand>(c => c.Id == id && c.Folder == "Projekte"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task MoveEmail_WithoutATrashFolderConfigured_StillMovesToJunk()
+    {
+        var id = Guid.NewGuid();
+        _folderRepository.GetImapNameBySpecialUseAsync(FolderSpecialUse.Trash).Returns((string?)null);
+        _mediator.Send(Arg.Any<GetReceivedEmailQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Email(id, folder: "INBOX"), Email(id, folder: "Spam"));
+        _mediator.Send(Arg.Any<MoveEmailToFolderCommand>(), Arg.Any<CancellationToken>()).Returns(true);
+        var skill = new MoveEmailToFolderSkill(_mediator, _folderRepository);
+
+        var parameters = P(id);
+        parameters["folder"] = "junk";
+        var result = await skill.ExecuteAsync(Ctx(), parameters);
+
+        result.Success.ShouldBeTrue(result.Message);
+    }
+
     [Test]
     public async Task MoveEmail_NoOp_WhenAlreadyInTargetFolder()
     {

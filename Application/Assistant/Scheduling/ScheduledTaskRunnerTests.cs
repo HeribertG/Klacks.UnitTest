@@ -608,6 +608,22 @@ public class ScheduledTaskRunnerTests
     }
 
     [Test]
+    public async Task RunDueAsync_SkillAction_HandsTheTaskParametersToTheUnattendedPolicy()
+    {
+        var task = SkillTask("add_personal_memory");
+        task.ParametersJson = "{\"isPinned\":true}";
+        Due(task);
+        _notification.IsUserConnectedAsync(Owner.ToString()).Returns(true);
+        _skillExecutor.ExecuteAsync(Arg.Any<SkillInvocation>(), Arg.Any<SkillExecutionContext>(), Arg.Any<CancellationToken>())
+            .Returns(SkillResult.SuccessResult(null, "done"));
+
+        await _runner.RunDueAsync();
+
+        _unattendedPolicy.Received(1).Decide(Arg.Is<UnattendedSkillRequest>(r =>
+            r.SkillName == "add_personal_memory" && r.Parameters != null && r.Parameters.ContainsKey("isPinned")));
+    }
+
+    [Test]
     public async Task RunDueAsync_SkillAction_WithoutAnAutonomyRow_FallsBackToTheSystemDefaultLevel()
     {
         var task = SkillTask("update_client");

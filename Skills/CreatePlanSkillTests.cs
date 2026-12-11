@@ -119,6 +119,24 @@ public class CreatePlanSkillTests
         stored[PlanSkillDefaults.PlanIdParameter].ShouldBe(plan.Id.ToString());
     }
 
+    [TestCase(true, AgentPlanOrigin.UserGoalAfterThirdPartyContent)]
+    [TestCase(false, AgentPlanOrigin.UserGoal)]
+    [TestCase(null, AgentPlanOrigin.UserGoal)]
+    public async Task Proposal_DraftsThePlanWithTheOriginOfTheTurn(bool? thirdPartyContentSeen, string expectedOrigin)
+    {
+        var userId = Guid.NewGuid();
+        _planChatService.DraftPlanAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(), Arg.Any<string>())
+            .Returns(DraftPlan(Guid.NewGuid(), userId));
+
+        await _skill.ExecuteAsync(
+            Ctx(userId) with { ThirdPartyContentSeenInTurn = thirdPartyContentSeen },
+            new Dictionary<string, object> { [PlanSkillDefaults.GoalParameter] = "answer the mail" });
+
+        await _planChatService.Received(1).DraftPlanAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>(),
+            Arg.Is<string>(origin => origin == expectedOrigin));
+    }
+
     [Test]
     public async Task Proposal_WithoutGoal_ReturnsError_AndDoesNotCreatePlan()
     {

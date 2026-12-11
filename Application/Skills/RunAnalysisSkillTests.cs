@@ -80,4 +80,20 @@ public class RunAnalysisSkillTests
 
         result.ContainsExternalContent.ShouldBe(containsExternalContent);
     }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ExecuteAsync_CarriesTheThirdPartyTaintOntoTheSkillResult(bool containsThirdPartyContent)
+    {
+        _researchService.ResearchAsync(Arg.Any<string>(), Arg.Any<SkillExecutionContext>(), Arg.Any<CancellationToken>())
+            .Returns(new ReadOnlyResearchResult(
+                "synthesis", 1, 1, new List<string> { "read_email" }, ModelAvailable: true,
+                ContainsExternalContent: containsThirdPartyContent,
+                ContainsThirdPartyContent: containsThirdPartyContent));
+
+        var result = await _skill.ExecuteAsync(
+            Context(), new Dictionary<string, object> { [QuestionParameter] = "what did the customer write" });
+
+        result.ContainsThirdPartyContent.ShouldBe(containsThirdPartyContent);
+    }
 }

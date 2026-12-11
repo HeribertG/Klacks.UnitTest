@@ -3,7 +3,8 @@
 /// <summary>
 /// Unit tests for manage_pending_notes: action 'read' lists the current user's pending notes,
 /// action 'mark_delivered' archives the given note ids, a missing action defaults to read, and
-/// mark_delivered without note ids returns an error without touching the repository.
+/// mark_delivered without note ids returns an error without touching the repository. An unknown or blank action
+/// falls back to read and never writes (ThirdPartyContentEscalation still holds an unknown action, fail closed).
 /// </summary>
 
 using Klacks.Api.Application.Skills;
@@ -59,6 +60,23 @@ public class ManagePendingNotesSkillTests
 
         result.Success.ShouldBeTrue();
         await _notes.Received(1).GetPendingAsync(_agentId, _context.UserId, Arg.Any<CancellationToken>());
+    }
+
+    [TestCase("purge")]
+    [TestCase("   ")]
+    [TestCase("READ")]
+    public async Task AnUnknownOrBlankAction_ReadsAndNeverWrites(string action)
+    {
+        var result = await _skill.ExecuteAsync(_context, new Dictionary<string, object>
+        {
+            ["action"] = action,
+            ["noteIds"] = Guid.NewGuid().ToString()
+        });
+
+        result.Success.ShouldBeTrue();
+        await _notes.Received(1).GetPendingAsync(_agentId, _context.UserId, Arg.Any<CancellationToken>());
+        await _notes.DidNotReceive().MarkDeliveredAsync(
+            Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>());
     }
 
     [Test]

@@ -475,7 +475,7 @@
   "update_address": "Irreversible",
   "update_agent_skill": "Sensitive",
   "update_ai_guidelines": "Sensitive",
-  "update_ai_memory": "Irreversible",
+  "update_ai_memory": "Sensitive",
   "update_ai_soul": "Sensitive",
   "update_annotation": "Irreversible",
   "update_branch": "Irreversible",

@@ -21,6 +21,7 @@
 /// </summary>
 
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Klacks.Api.Domain.Attributes;
@@ -252,6 +253,18 @@ public class UntrustedSkillOutputsCompletenessGuardTests
     {
         var members = new SortedSet<string>(StringComparer.Ordinal);
 
+        foreach (Match match in FreeTextMember.Matches(StripCommentsAndStrings(source)))
+        {
+            members.Add(match.Groups["member"].Value);
+        }
+
+        return [.. members];
+    }
+
+    internal static string StripCommentsAndStrings(string source)
+    {
+        var code = new StringBuilder();
+
         foreach (var rawLine in BlockComment.Replace(source, string.Empty).Split('\n'))
         {
             var line = rawLine.TrimStart();
@@ -262,23 +275,20 @@ public class UntrustedSkillOutputsCompletenessGuardTests
                 continue;
             }
 
-            var code = SystemTextNamespace.Replace(StringLiteral.Replace(line, "\"\""), string.Empty);
-            var commentStart = code.IndexOf(LineCommentPrefix, StringComparison.Ordinal);
+            var lineCode = SystemTextNamespace.Replace(StringLiteral.Replace(line, "\"\""), string.Empty);
+            var commentStart = lineCode.IndexOf(LineCommentPrefix, StringComparison.Ordinal);
             if (commentStart >= 0)
             {
-                code = code[..commentStart];
+                lineCode = lineCode[..commentStart];
             }
 
-            foreach (Match match in FreeTextMember.Matches(code))
-            {
-                members.Add(match.Groups["member"].Value);
-            }
+            code.Append(lineCode).Append('\n');
         }
 
-        return [.. members];
+        return code.ToString();
     }
 
-    private static Dictionary<string, Type> LoadImplementationTypes()
+    internal static Dictionary<string, Type> LoadImplementationTypes()
     {
         var types = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
 
@@ -294,7 +304,7 @@ public class UntrustedSkillOutputsCompletenessGuardTests
         return types;
     }
 
-    private static Dictionary<string, string> LoadSourceFilesByClassName()
+    internal static Dictionary<string, string> LoadSourceFilesByClassName()
     {
         var apiRoot = RepositoryRootLocator.ApiProject;
         var files = new Dictionary<string, string>(StringComparer.Ordinal);

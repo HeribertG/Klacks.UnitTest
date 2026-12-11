@@ -66,6 +66,7 @@ public class SkillRiskClassifierTests
     [TestCase("create_agent_skill")]
     [TestCase("update_agent_skill")]
     [TestCase("delete_agent_skill")]
+    [TestCase("update_ai_memory")]
     public void Classify_SensitiveSkills_ReturnsSensitive(string name)
     {
         Assert.That(_sut.Classify(Descriptor(name)), Is.EqualTo(SkillRiskClass.Sensitive));

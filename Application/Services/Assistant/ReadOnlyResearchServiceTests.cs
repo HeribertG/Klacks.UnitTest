@@ -248,6 +248,52 @@ public class ReadOnlyResearchServiceTests
     }
 
     [Test]
+    public async Task ListedThirdPartySkill_TaintsTheResultAsThirdPartyContent()
+    {
+        _registry.GetSkillsForUser(Arg.Any<IReadOnlyList<string>>()).Returns(new List<SkillDescriptor>
+        {
+            Descriptor(UntrustedReadOnlySkill, SkillCategory.Query)
+        });
+        _bridge.GetSkillsAsLLMFunctions(Arg.Any<IReadOnlyList<string>>()).Returns(new List<LLMFunction>
+        {
+            new() { Name = UntrustedReadOnlySkill }
+        });
+        _provider.ProcessAsync(Arg.Any<Providers.LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ToolResponse(UntrustedReadOnlySkill), TextResponse("done"));
+
+        var result = await _service.ResearchAsync("what does the web say", Context());
+
+        result.ContainsThirdPartyContent.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task ABridgeResultMarkedThirdParty_TaintsTheResult_EvenForAnUnlistedName()
+    {
+        _provider.ProcessAsync(Arg.Any<Providers.LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ToolResponse(ReadOnlySkill), TextResponse("done"));
+        _bridge.ExecuteSkillFromLLMCallAsync(
+                Arg.Any<Providers.LLMFunctionCall>(),
+                Arg.Any<SkillExecutionContext>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new SkillBridgeResult { Success = true, Message = "data", ContainsThirdPartyContent = true });
+
+        var result = await _service.ResearchAsync("analyze the month", Context());
+
+        result.ContainsThirdPartyContent.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task TrustedToolResult_LeavesTheResultWithoutThirdPartyContent()
+    {
+        _provider.ProcessAsync(Arg.Any<Providers.LLMProviderRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ToolResponse(ReadOnlySkill), TextResponse("done"));
+
+        var result = await _service.ResearchAsync("analyze the month", Context());
+
+        result.ContainsThirdPartyContent.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task TrustedToolResult_IsFramedWithoutFlag_AndLeavesTheResultUntainted()
     {
         _provider.ProcessAsync(Arg.Any<Providers.LLMProviderRequest>(), Arg.Any<CancellationToken>())
