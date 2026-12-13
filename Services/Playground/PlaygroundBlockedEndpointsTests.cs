@@ -50,6 +50,15 @@ public class PlaygroundBlockedEndpointsTests
         action.GetCustomAttribute<BlockedOnPlaygroundAttribute>() is not null
         || action.DeclaringType!.GetCustomAttribute<BlockedOnPlaygroundAttribute>() is not null;
 
+    [TestCase("KlaraConnectorController", "GetSettings")]
+    [TestCase("KlaraConnectorController", "SaveSettings")]
+    [TestCase("KlaraConnectorController", "RemoveApiKey")]
+    [TestCase("KlaraConnectorController", "TestConnection")]
+    [TestCase("KlaraConnectorController", "Preview")]
+    [TestCase("KlaraConnectorController", "Send")]
+    [TestCase("KlaraConnectorController", "GetRun")]
+    [TestCase("KlaraConnectorController", "ListOpenLedgerEntries")]
+    [TestCase("KlaraConnectorController", "ResolveLedgerEntry")]
     [TestCase("GeneralSettingsController", "TestEmailConfiguration")]
     [TestCase("ReceivedEmailController", "TestImapConnection")]
     [TestCase("ReceivedEmailController", "Translate")]

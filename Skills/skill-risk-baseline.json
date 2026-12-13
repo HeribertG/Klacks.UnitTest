@@ -189,6 +189,7 @@
   "explain_klacksy_personality": "ReadOnly",
   "explain_klacksy_skill_relations": "ReadOnly",
   "explain_klacksy_speech_setup": "ReadOnly",
+  "explain_klara_payroll_connector": "ReadOnly",
   "explain_legal_entity_rule": "ReadOnly",
   "explain_linux_installation": "ReadOnly",
   "explain_llm_pseudonymization": "ReadOnly",

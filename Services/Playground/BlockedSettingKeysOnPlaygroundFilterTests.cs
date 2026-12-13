@@ -71,6 +71,9 @@ public class BlockedSettingKeysOnPlaygroundFilterTests
             .Distinct()
             .ToArray();
 
+    private static string[] KlaraKeyConstants() =>
+        [SettingConstants.KLARA_API_KEY, SettingConstants.KLARA_EMPLOYEE_NUMBER_FIELD, SettingConstants.KLARA_WAGE_TYPE_MAPPING];
+
     private static string[] OAuthKeyConstants() =>
         [
             Klacks.Api.Domain.Constants.SettingKeys.OAuthConnectionsMode,
@@ -96,12 +99,13 @@ public class BlockedSettingKeysOnPlaygroundFilterTests
     };
 
     [Test]
-    public void BlockedKeyList_CoversEverySpeechTranslationUpdateOAuthAndMailServerKeyConstant()
+    public void BlockedKeyList_CoversEverySpeechTranslationUpdateOAuthMailServerAndKlaraKeyConstant()
     {
         var expected = SpeechKeyConstants()
             .Concat(UpdateKeyConstants())
             .Concat(OAuthKeyConstants())
             .Concat(MailServerKeyConstants())
+            .Concat(KlaraKeyConstants())
             .ToArray();
 
         expected.ShouldNotBeEmpty();

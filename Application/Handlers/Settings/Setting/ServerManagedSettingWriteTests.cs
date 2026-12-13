@@ -34,6 +34,9 @@ public class ServerManagedSettingWriteTests
         SettingConstants.ASSISTANT_TTS_LOCAL_LICENSE_ACCEPTED_BY,
         SettingConstants.ASSISTANT_TTS_LOCAL_LICENSE_ACCEPTED_AT,
         SettingConstants.ASSISTANT_TTS_LOCAL_LICENSE_VERSION,
+        SettingConstants.KLARA_API_KEY,
+        SettingConstants.KLARA_EMPLOYEE_NUMBER_FIELD,
+        SettingConstants.KLARA_WAGE_TYPE_MAPPING,
     ];
 
     private ISettingsRepository _settingsRepository = null!;

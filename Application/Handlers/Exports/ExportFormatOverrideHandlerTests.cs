@@ -117,6 +117,8 @@ public class ExportFormatOverrideHandlerTests
         var clientPeriod = catalog.Formats.Single(f => f.FormatKey == "clientperiod-csv");
         clientPeriod.Override.ShouldBeNull();
         clientPeriod.AllowedKeys.ShouldContain(ExportOverrideConstants.KeyDateFormat);
+        catalog.Formats.ShouldAllBe(f => f.LiveVerified == ExportVerificationConstants.IsLiveVerified(f.FormatKey));
+        catalog.Formats.ShouldAllBe(f => !f.LiveVerified);
     }
 
     [Test]

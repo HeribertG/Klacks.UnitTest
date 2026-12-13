@@ -27,13 +27,13 @@ public class ExportFormatterFormulaGuardParityTests
     private const string XmlReason = "XML: values are element or attribute text, never evaluated as a formula";
     private const string JsonReason = "JSON: values are string tokens, never evaluated as a formula";
     private const string XlsxReason = "XLSX through ClosedXML: a string value becomes a text cell (pinned in the Logo and Temeljnica formatter tests)";
+    private const string TimeSheetReason = "tab-separated time sheet without user-entered text: date, hour values and a fixed Notes value (content pinned by BananaChExportFormatterTests)";
     private const string NoFreeTextReason = "delimited text without user-entered text: personnel number, date, quantity and wage type codes from the export settings";
 
     private static readonly string[] FormatterDirectorySegments = ["Infrastructure", "Services", "Exports"];
 
     internal static readonly IReadOnlySet<string> GuardedFormatters = new HashSet<string>(StringComparer.Ordinal)
     {
-        nameof(BananaChExportFormatter),
         nameof(BmdExportFormatter),
         nameof(BrightpayIeUkDailyExportFormatter),
         nameof(BrightpayIeUkExportFormatter),
@@ -59,6 +59,7 @@ public class ExportFormatterFormulaGuardParityTests
         [nameof(LogoBordroTrExportFormatter)] = XlsxReason,
         [nameof(TemeljnicaHrSiExportFormatter)] = XlsxReason,
         [nameof(WinmentorRoExportFormatter)] = XlsxReason,
+        [nameof(BananaChExportFormatter)] = TimeSheetReason,
         [nameof(DatevLugBewegungsdatenFormatter)] = NoFreeTextReason,
         [nameof(GenericDelimitedPayrollExportFormatter)] = NoFreeTextReason,
         [nameof(MoveinIlExportFormatter)] = "fixed-length record file for an accounting import; a prefix would shift the 22-character text field",

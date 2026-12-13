@@ -54,7 +54,6 @@ public class ExportFormatterFormulaInjectionResultTests
     private static readonly IReadOnlyDictionary<string, (char Delimiter, Func<string, byte[]> Format)> Drivers =
         new Dictionary<string, (char Delimiter, Func<string, byte[]> Format)>(StringComparer.Ordinal)
         {
-            [nameof(BananaChExportFormatter)] = (Tab, text => new BananaChExportFormatter().Format(OrderData(text), new ExportOptions())),
             [nameof(BmdExportFormatter)] = (Semicolon, text => new BmdExportFormatter().Format(OrderData(text), new ExportOptions())),
             [nameof(CsvExportFormatter)] = (Semicolon, text => new CsvExportFormatter().Format(OrderData(text), new ExportOptions())),
             [nameof(DatevExportFormatter)] = (Semicolon, text => new DatevExportFormatter().Format(OrderData(text), new ExportOptions())),
